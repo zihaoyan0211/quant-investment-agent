@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+.secrets
+artifacts
+mlruns
+mlartifacts
+data
+docs
+.idea
+.venv
+**/__pycache__
+**/*.pyc
+backups

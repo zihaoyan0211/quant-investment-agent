@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "quant-research": {
+      "command": "/opt/miniconda3/envs/quant-invest-ai/bin/python",
+      "args": ["-m", "quant_ai.financial_mcp.server"],
+      "env": {
+        "QUANT_RESEARCH_API": "http://127.0.0.1:8190",
+        "QUANT_MCP_TOKEN_FILE": "/ABSOLUTE/PROJECT/PATH/.secrets/m12/session.jwt",
+        "QUANT_MCP_AUDIT_DIR": "/ABSOLUTE/PROJECT/PATH/artifacts/m10/mcp-audit",
+        "QUANT_MCP_ALLOWED_TOOLS": "list_sources,list_sessions,job_status,market_data,factor_research,model_registry,backtest_summary,portfolio_risk,research_experiment,paper_events,news_search,fundamental_research"
+      }
+    }
+  }
+}

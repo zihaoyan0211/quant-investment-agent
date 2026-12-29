@@ -1,0 +1,123 @@
+name: quant-m10
+x-research: &research
+  build: .
+  image: quant-investment-ai:m10
+  environment: &runtime
+    QUANT_DASHBOARD_ROOT: /state
+    QUANT_CATALOG: /app/deploy/catalog.json
+    QUANT_JWT_SECRET_FILE: /run/secrets/jwt
+    M10_DB_USER: quant_reader
+    M10_DB_PASSWORD_FILE: /run/secrets/pg_reader
+    M10_REDIS_PASSWORD_FILE: /run/secrets/redis_password
+  secrets: [jwt, pg_reader, redis_password]
+  volumes: [state:/state]
+  restart: unless-stopped
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: quant_admin
+      POSTGRES_DB: quant
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin
+    secrets: [pg_admin, pg_reader]
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./deploy/postgres/init-reader.sh:/docker-entrypoint-initdb.d/01-reader.sh:ro
+    command: ["postgres","-c","max_connections=40","-c","shared_buffers=128MB","-c","statement_timeout=60000","-c","idle_in_transaction_session_timeout=30000","-c","log_min_duration_statement=1000","-c","password_encryption=scram-sha-256"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U quant_admin -d quant"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    user: redis
+    secrets: [redis_password]
+    command: ["sh","/usr/local/bin/redis-start.sh"]
+    volumes:
+      - redis:/data
+      - ./deploy/scripts/redis-start.sh:/usr/local/bin/redis-start.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL","REDISCLI_AUTH=$$(cat /run/secrets/redis_password) redis-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    <<: *research
+    environment:
+      M10_DB_USER: quant_admin
+      M10_DB_PASSWORD_FILE: /run/secrets/pg_admin
+    secrets: [pg_admin]
+    command: ["python","-m","quant_ai.production","migrate"]
+    volumes: []
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+  api:
+    <<: *research
+    ports: ["127.0.0.1:8190:8090"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8090/health',timeout=2)"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+  worker:
+    <<: *research
+    command: ["python","-m","quant_ai.production.worker"]
+    stop_grace_period: 5m
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","from quant_ai.production.jobs import Jobs; assert Jobs('/state').stats()['live_workers']>0"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  dashboard:
+    image: quant-investment-ai:m10
+    build: .
+    environment:
+      QUANT_RESEARCH_API: http://api:8090
+    ports: ["127.0.0.1:8510:8501"]
+    command: ["streamlit","run","quant_ai/dashboard/ui.py","--server.address=0.0.0.0","--server.headless=true"]
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom:/prometheus
+    command: ["--config.file=/etc/prometheus/prometheus.yml","--storage.tsdb.retention.time=15d"]
+    ports: ["127.0.0.1:9190:9090"]
+    restart: unless-stopped
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    secrets: [grafana]
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3100:3000"]
+    restart: unless-stopped
+volumes:
+  pg: {}
+  redis: {}
+  state: {}
+  grafana: {}
+  prom: {}
+secrets:
+  pg_admin: {file: .secrets/m10/pg_admin}
+  pg_reader: {file: .secrets/m10/pg_reader}
+  redis_password: {file: .secrets/m10/redis_password}
+  jwt: {file: .secrets/m10/jwt}
+  grafana: {file: .secrets/m10/grafana}

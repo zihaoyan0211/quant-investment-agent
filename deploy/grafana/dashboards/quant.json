@@ -1,0 +1,155 @@
+{
+  "uid": "quant-m10",
+  "title": "Quant Research Operations",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "API latency percentiles (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "quant-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "1",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(quant_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "P50"
+        },
+        {
+          "refId": "2",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(quant_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "P95"
+        },
+        {
+          "refId": "3",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(quant_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "P99"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Request rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "quant-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "1",
+          "expr": "sum by (status) (rate(quant_http_requests_total[5m]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Durable jobs",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "quant-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "1",
+          "expr": "quant_jobs",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Live workers",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "quant-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "1",
+          "expr": "quant_workers_live",
+          "legendFormat": "workers"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Worker heartbeat age",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "quant-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "1",
+          "expr": "quant_worker_heartbeat_age_seconds",
+          "legendFormat": "seconds"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Recorded retries",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "quant-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "1",
+          "expr": "quant_job_retries_recorded",
+          "legendFormat": "additional attempts"
+        }
+      ]
+    }
+  ]
+}
